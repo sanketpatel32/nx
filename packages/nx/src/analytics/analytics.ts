@@ -12,16 +12,11 @@ import type {
   getEventDimensions as GetEventDimensionsType,
   EventDimensions,
 } from '../native';
-import {
-  getPackageManagerVersion,
-  detectPackageManager,
-} from '../utils/package-manager';
 import { parse } from 'semver';
 import * as os from 'os';
 import { createHash } from 'crypto';
-import { getCurrentMachineId } from '../utils/machine-id-cache';
 import { isCI } from '../utils/is-ci';
-import { generateWorkspaceId } from '../utils/workspace-id';
+import { analyticsInputs } from './analytics-inputs';
 import { getDbConnection } from '../utils/db-connection';
 
 // Conditionally import telemetry functions only on non-WASM platforms
@@ -77,11 +72,12 @@ export async function startAnalytics() {
       return;
     }
 
-    const rawWorkspaceId = generateWorkspaceId(workspaceRoot, nxJson);
-    if (!rawWorkspaceId) {
+    const inputs = await analyticsInputs(nxJson);
+    if (!inputs) {
       // Not a git repo — no telemetry
       return;
     }
+    const rawWorkspaceId = inputs.workspaceId;
     const isNxCloud = !!(nxJson?.nxCloudId ?? nxJson?.nxCloudAccessToken);
     // The Nx Cloud id or access token is a credential; the repo key is
     // already a digest.
@@ -91,8 +87,11 @@ export async function startAnalytics() {
     // A CI fleet is not a user: shared images bake in /etc/machine-id, so a
     // uid would collapse whole fleets into one GA "user" (and trip per-user
     // collection caps). GA falls back to cid = workspace for CI traffic.
-    const userId = isCI() ? undefined : await getTelemetryUserId(workspaceId);
-    const packageManagerInfo = getPackageManagerInfo();
+    const userId =
+      inputs.machineId === undefined
+        ? undefined
+        : getTelemetryUserId(inputs.machineId, workspaceId);
+    const packageManagerInfo = inputs.packageManager;
 
     const nodeVersion = parse(process.version);
     const nodeVersionString = nodeVersion
@@ -275,18 +274,9 @@ export function flushAnalytics() {
   }
 }
 
-function getPackageManagerInfo() {
-  const pm = detectPackageManager();
-  return {
-    name: pm,
-    version: getPackageManagerVersion(pm),
-  };
-}
-
 // Mix workspace id in: shared Docker images (Gitpod, Cypress, etc.) bake
 // in /etc/machine-id, so machine-id alone collapses many users into one.
-async function getTelemetryUserId(workspaceId: string): Promise<string> {
-  const machineId = await getCurrentMachineId();
+function getTelemetryUserId(machineId: string, workspaceId: string): string {
   return createHash('sha256')
     .update(`${machineId}|${workspaceId}`)
     .digest('hex');
