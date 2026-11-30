@@ -12,6 +12,7 @@ import { logger } from '../../../utils/logger';
 import { createSerializableError } from '../../../utils/serializable-error';
 import { assertNotForeignWorkspaceMessage } from '../../../daemon/message-types/daemon-message';
 import type { LoadedNxPlugin } from '../loaded-nx-plugin';
+import { type EnvReads, recordEnvReads } from './env-reads';
 import { consumeMessage, isPluginWorkerMessage } from './messaging';
 import { setPluginWorkerHostSocket } from './worker-streaming';
 
@@ -45,8 +46,6 @@ global.NX_GRAPH_CREATION = true;
 global.NX_PLUGIN_WORKER = true;
 let plugin: LoadedNxPlugin;
 
-// The host attributes the reads between a call's markers to that call. Opened
-// write-only, so the tracer does not record the marker writes themselves.
 // Set by the host when it traces this worker. An env update from the daemon
 // replaces the whole environment, so they are put back after one.
 const traceEnv = process.env.FSTRACE_OUT
@@ -57,6 +56,19 @@ const traceEnv = process.env.FSTRACE_OUT
     )
   : {};
 
+// What the plugin read while loading. Module-scope reads shape every call.
+let loadEnvReads: EnvReads | undefined;
+
+// Nx's barrels load first, so its own import-time reads are not recorded as
+// the plugin's.
+function recordPluginEnvReads() {
+  require('../../../devkit-exports');
+  require('../../../devkit-internals');
+  return recordEnvReads();
+}
+
+// The host attributes the reads between a call's markers to that call. Opened
+// write-only, so the tracer logs the marker writes as writes, not reads.
 function markTrace(kind: 'begin' | 'end', traceId: string | undefined) {
   if (traceId && process.env.FSTRACE_OUT) {
     appendFileSync(process.env.FSTRACE_OUT, `!${kind} ${traceId}\n`);
@@ -151,6 +163,9 @@ const server = createServer((socket) => {
             loadErrorTimeout?.clear();
             process.chdir(root);
             return withErrorHandling(async () => {
+              const envRecorder = traceEnv.FSTRACE_OUT
+                ? recordPluginEnvReads()
+                : null;
               const { loadResolvedNxPluginAsync } = await Promise.resolve(
                 require(require.resolve('../load-resolved-plugin'))
               );
@@ -162,11 +177,15 @@ const server = createServer((socket) => {
                   require('../transpiler') as typeof import('../transpiler')
                 ).registerPluginTSTranspiler();
               }
-              plugin = await loadResolvedNxPluginAsync(
-                pluginConfiguration,
-                pluginPath,
-                name
-              );
+              try {
+                plugin = await loadResolvedNxPluginAsync(
+                  pluginConfiguration,
+                  pluginPath,
+                  name
+                );
+              } finally {
+                loadEnvReads = envRecorder?.stop();
+              }
               logger.verbose(
                 `[plugin-worker] "${name}" (pid: ${process.pid}) loaded successfully`
               );
@@ -186,6 +205,7 @@ const server = createServer((socket) => {
                   'preTasksExecution' in plugin && !!plugin.preTasksExecution,
                 hasPostTasksExecution:
                   'postTasksExecution' in plugin && !!plugin.postTasksExecution,
+                envReads: loadEnvReads,
                 success: true as const,
               };
             });
@@ -202,13 +222,26 @@ const server = createServer((socket) => {
                 process.env.NX_CACHE_PROJECT_GRAPH = 'false';
               }
               markTrace('begin', traceId);
+              const envRecorder = traceId ? recordEnvReads() : null;
               try {
                 const result = await plugin.createNodes[1](
                   configFiles,
                   context
                 );
-                return { result, success: true as const };
+                const callEnvReads = envRecorder?.stop();
+                return {
+                  result,
+                  envReads: callEnvReads && {
+                    names: [
+                      ...(loadEnvReads?.names ?? []),
+                      ...callEnvReads.names,
+                    ],
+                    all: !!loadEnvReads?.all || callEnvReads.all,
+                  },
+                  success: true as const,
+                };
               } finally {
+                envRecorder?.stop();
                 markTrace('end', traceId);
                 if (bypassPluginCaches) {
                   if (pluginCaches === undefined) {
