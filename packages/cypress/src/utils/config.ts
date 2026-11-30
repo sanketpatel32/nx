@@ -1,16 +1,18 @@
+import type {
+  Expression,
+  ExpressionStatement,
+  ObjectLiteralExpression,
+  PropertyAssignment,
+  PropertySignature,
+  SourceFile,
+} from '@nx/devkit/internal';
 import { glob, joinPathFragments, type Tree } from '@nx/devkit';
 import { ensureTypescript } from '@nx/js/internal';
 import type {
   BinaryExpression,
   ExportAssignment,
-  Expression,
-  ExpressionStatement,
   InterfaceDeclaration,
   MethodSignature,
-  ObjectLiteralExpression,
-  PropertyAssignment,
-  PropertySignature,
-  SourceFile,
 } from 'typescript';
 import type {
   NxComponentTestingOptions,

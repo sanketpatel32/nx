@@ -4,12 +4,16 @@ import {
   requireClassicTypescript,
   unhandledTypescriptBackend,
   type ApiTypescriptBackend,
+  type CompilerOptions,
+  type CustomTransformers,
+  type Diagnostic,
+  type IfClassicTypescript,
+  type Program,
 } from '@nx/devkit/internal';
 import { spawn, spawnSync } from 'child_process';
 import { rmSync } from 'fs';
 import { EOL } from 'os';
 import type * as ts from 'typescript';
-import type { CustomTransformers, Diagnostic, Program } from 'typescript';
 import {
   getTscCliPath,
   parseTscWatchStatus,
@@ -25,13 +29,16 @@ export interface TypeScriptCompilationOptions {
   deleteOutputPath?: boolean;
   rootDir?: string;
   watch?: boolean;
-  getCustomTransformers?(program: Program): CustomTransformers;
+  getCustomTransformers?: IfClassicTypescript<
+    (program: Program) => CustomTransformers,
+    'getCustomTransformers needs TypeScript 6 installed as typescript'
+  >;
 }
 
 export interface TypescriptWatchChangeEvent {
-  diagnostic: ts.Diagnostic;
+  diagnostic: Diagnostic;
   newLine: string;
-  options: ts.CompilerOptions;
+  options: CompilerOptions;
   errorCount: number;
 }
 
@@ -61,7 +68,7 @@ export function compileTypeScriptWatcher(
   callback: (
     diagnostic: Diagnostic,
     newLine: string,
-    options: ts.CompilerOptions,
+    options: CompilerOptions,
     errorCount: number
   ) => void | Promise<void>
 ): { close(): void } {

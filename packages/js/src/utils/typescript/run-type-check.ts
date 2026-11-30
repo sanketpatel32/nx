@@ -12,14 +12,7 @@ import {
 } from 'fs';
 import { EOL } from 'os';
 import * as path from 'path';
-import type {
-  BuilderProgram,
-  CompilerOptions,
-  Diagnostic,
-  Node,
-  Program,
-  SourceFile,
-} from 'typescript';
+import type { BuilderProgram } from 'typescript';
 import type {
   CompilerOptions as ApiCompilerOptions,
   Diagnostic as ApiDiagnostic,
@@ -36,6 +29,13 @@ import {
   unhandledTypescriptBackend,
   withTypescriptApi,
   type ApiTypescriptBackend,
+  type ClassicTypescript,
+  type CompilerOptions,
+  type Diagnostic,
+  type IfClassicTypescript,
+  type Node,
+  type Program,
+  type SourceFile,
 } from '@nx/devkit/internal';
 
 export interface TypeCheckResult {
@@ -744,7 +744,10 @@ function getTypeCheckResult<D extends { category: number }>(
 }
 
 export function getFormattedDiagnostic(
-  ts: typeof import('typescript'),
+  ts: IfClassicTypescript<
+    ClassicTypescript,
+    'getFormattedDiagnostic needs TypeScript 6 installed as typescript'
+  >,
   workspaceRoot: string,
   diagnostic: Diagnostic
 ): string {

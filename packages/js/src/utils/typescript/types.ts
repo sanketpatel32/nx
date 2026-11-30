@@ -3,7 +3,7 @@ import type {
   Node,
   Program,
   TransformerFactory as TypescriptTransformerFactory,
-} from 'typescript';
+} from '@nx/devkit/internal';
 
 type TransformerFactory =
   | TypescriptTransformerFactory<Node>

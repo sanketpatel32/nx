@@ -1,6 +1,7 @@
 import {
   getTypescriptAst,
   requireClassicTypescript,
+  type ClassicTypescript,
   type TypescriptAst,
   useTemporaryTypescript,
 } from 'nx/src/devkit-internals';
@@ -36,7 +37,7 @@ export function ensureTypescript(): TypescriptAst {
  * Loads the TypeScript module for an nx without the TypeScript adapter, which
  * @nx/devkit's nx peer range includes. Such an nx predates TypeScript 7.1.
  */
-export function loadTypescriptWithoutAdapter(): typeof import('typescript') {
+export function loadTypescriptWithoutAdapter(): ClassicTypescript {
   const ts = ensurePackage<typeof import('typescript')>(
     'typescript',
     typescriptVersion
@@ -54,9 +55,7 @@ export function loadTypescriptWithoutAdapter(): typeof import('typescript') {
  * throws a `TypescriptSetupError` naming `feature` when the workspace's
  * TypeScript only provides the 7.1 API.
  */
-export function ensureClassicTypescript(
-  feature: string
-): typeof import('typescript') {
+export function ensureClassicTypescript(feature: string): ClassicTypescript {
   ensureTypescript();
   return requireClassicTypescript(feature);
 }

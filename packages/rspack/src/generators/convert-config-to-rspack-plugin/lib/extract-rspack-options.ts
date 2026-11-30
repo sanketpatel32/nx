@@ -5,12 +5,23 @@ import {
   query,
   replace,
   type TypescriptAst,
+  type CallExpression,
+  type Identifier,
+  type Node,
+  type NodeArray,
 } from '@nx/devkit/internal';
-import type { CallExpression, Identifier, Node, NodeArray } from 'typescript';
 
 let ts: TypescriptAst;
 
-export function extractRspackOptions(tree: Tree, rspackConfigPath: string) {
+export function extractRspackOptions(
+  tree: Tree,
+  rspackConfigPath: string
+): {
+  withNxConfig: Node | '';
+  withReactConfig: Node | '';
+  strippedSource: string;
+  leftoverHelpers: string[];
+} {
   const source = tree.read(rspackConfigPath).toString('utf-8');
   const sourceFile = ast(source);
 
