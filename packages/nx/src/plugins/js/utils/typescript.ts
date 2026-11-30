@@ -4,7 +4,13 @@ import { workspaceRoot } from '../../../utils/workspace-root';
 import { existsSync } from 'fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'path';
 import type * as ts from 'typescript';
-import type { Node, SyntaxKind } from 'typescript';
+import type {
+  CompilerOptions,
+  ExtendedConfigCacheEntry,
+  Node,
+  ParsedCommandLine,
+  SyntaxKind,
+} from './typescript-types';
 import {
   getTypescriptBackend,
   unhandledTypescriptBackend,
@@ -54,8 +60,8 @@ export function isTypeScriptResolvable(): boolean {
 export function readTsConfig(
   tsConfigPath: string,
   host?: TsConfigHost,
-  extendedConfigCache?: Map<string, ts.ExtendedConfigCacheEntry>
-): ts.ParsedCommandLine {
+  extendedConfigCache?: Map<string, ExtendedConfigCacheEntry>
+): ParsedCommandLine {
   return parseTsConfig(tsConfigPath, host, true, extendedConfigCache);
 }
 
@@ -69,8 +75,8 @@ export function readTsConfig(
 export function readTsConfigWithoutFiles(
   tsConfigPath: string,
   host?: TsConfigHost,
-  extendedConfigCache?: Map<string, ts.ExtendedConfigCacheEntry>
-): ts.ParsedCommandLine {
+  extendedConfigCache?: Map<string, ExtendedConfigCacheEntry>
+): ParsedCommandLine {
   return parseTsConfig(tsConfigPath, host, false, extendedConfigCache);
 }
 
@@ -132,7 +138,7 @@ function toParseConfigHost(
   };
 }
 
-export function readTsConfigOptions(tsConfigPath: string): ts.CompilerOptions {
+export function readTsConfigOptions(tsConfigPath: string): CompilerOptions {
   const { options } = readTsConfigWithoutFiles(tsConfigPath);
 
   return options;
@@ -173,7 +179,7 @@ type TsModuleResolver = (
  * `baseUrl` and ignores it.
  */
 export function createTsModuleResolver(
-  compilerOptions: ts.CompilerOptions
+  compilerOptions: CompilerOptions
 ): TsModuleResolver {
   const backend = getTypescriptBackend();
   switch (backend.kind) {
@@ -233,7 +239,7 @@ export function parseTsConfigContent(
   json: object,
   configDirectory: string,
   host?: TsConfigHost
-): ts.ParsedCommandLine {
+): ParsedCommandLine {
   const backend = getTypescriptBackend();
   switch (backend.kind) {
     case 'classic': {
@@ -270,7 +276,7 @@ export function parseTsConfigContent(
  */
 export function transpileTypescript(
   input: string,
-  compilerOptions: ts.CompilerOptions
+  compilerOptions: CompilerOptions
 ): string {
   const backend = getTypescriptBackend();
   switch (backend.kind) {

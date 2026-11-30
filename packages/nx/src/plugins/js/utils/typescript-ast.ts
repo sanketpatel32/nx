@@ -14,6 +14,26 @@ import {
   recordUpdateOrigin,
   type TypescriptPrinter,
 } from './typescript-printer';
+import type {
+  ClassicTypescript,
+  IfClassicTypescript,
+  LanguageVariant,
+  Node,
+  NodeArray,
+  NumericLiteral,
+  ScriptTarget,
+  SourceFile,
+  SymbolFlags,
+  SyntaxKind,
+} from './typescript-types';
+/** @ts-ignore resolves only when `typescript` is >= 7.1 */
+import type * as apiAst from 'typescript/ast';
+/** @ts-ignore resolves only when `typescript` is >= 7.1 */
+import type * as apiFactory from 'typescript/ast/factory';
+/** @ts-ignore resolves only when `typescript` is >= 7.1 */
+import type * as apiGuards from 'typescript/ast/is';
+/** @ts-ignore resolves only when `typescript` is >= 7.1 */
+import type { SymbolFlags as ApiSymbolFlags } from 'typescript/sync';
 
 /** @ts-ignore resolves only when `typescript` is >= 7.1 */
 type ApiDiagnostic = import('typescript/sync').Diagnostic;
@@ -48,9 +68,7 @@ type AbsentSyntaxKind =
   | 'JSDocUnknownType'
   | 'ShebangTrivia';
 
-// The node builders both versions have, with TypeScript 6's signatures.
-type TypescriptFactory = Pick<
-  ts.NodeFactory,
+type FactoryMember =
   | 'createArrayLiteralExpression'
   | 'createArrowFunction'
   | 'createAwaitExpression'
@@ -90,12 +108,17 @@ type TypescriptFactory = Pick<
   | 'updateImportDeclaration'
   | 'updateNamedImports'
   | 'updateNewExpression'
-  | 'updateObjectLiteralExpression'
+  | 'updateObjectLiteralExpression';
+
+// The node builders both versions have, with TypeScript 6's signatures.
+type ClassicTypescriptFactory = Pick<
+  ClassicTypescript['factory'],
+  FactoryMember
 > & {
   // TypeScript 7.1 takes positions after the elements, not a trailing comma.
-  createNodeArray<T extends ts.Node>(elements?: readonly T[]): ts.NodeArray<T>;
+  createNodeArray<T extends Node>(elements?: readonly T[]): NodeArray<T>;
   // TypeScript 7.1's token flags have other values.
-  createNumericLiteral(value: string | number): ts.NumericLiteral;
+  createNumericLiteral(value: string | number): NumericLiteral;
 };
 
 // Guards both versions export that answer differently for some nodes.
@@ -128,8 +151,13 @@ const divergentNodeGuards = [
  *
  * Print nodes built with `factory` through {@link printNode}.
  */
-export type TypescriptAst = Pick<
-  typeof ts,
+export type TypescriptAst = IfClassicTypescript<
+  ClassicTypescriptAst,
+  ApiTypescriptAst
+>;
+
+type ClassicTypescriptAst = Pick<
+  ClassicTypescript,
   | 'canHaveModifiers'
   | 'createSourceFile'
   | 'forEachChild'
@@ -142,29 +170,32 @@ export type TypescriptAst = Pick<
   | 'ScriptTarget'
   | RenamedNodeGuard
   | Exclude<
-      Extract<keyof typeof ts & keyof TypescriptAstGuardsModule, `is${string}`>,
+      Extract<
+        keyof ClassicTypescript & keyof TypescriptAstGuardsModule,
+        `is${string}`
+      >,
       (typeof divergentNodeGuards)[number]
     >
 > & {
   // TypeScript 7.1's scanner takes no error callback.
   createScanner(
-    languageVersion: ts.ScriptTarget,
+    languageVersion: ScriptTarget,
     skipTrivia: boolean,
-    languageVariant?: ts.LanguageVariant,
+    languageVariant?: LanguageVariant,
     textInitial?: string,
     onError?: undefined,
     start?: number,
     length?: number
-  ): TypescriptScanner;
-  factory: TypescriptFactory;
-  NodeFlags: Pick<typeof ts.NodeFlags, 'BlockScoped' | 'Const'>;
-  SymbolFlags: Pick<typeof ts.SymbolFlags, 'Alias' | 'Value'>;
-  SyntaxKind: Omit<typeof ts.SyntaxKind, AbsentSyntaxKind>;
+  ): ClassicTypescriptScanner;
+  factory: ClassicTypescriptFactory;
+  NodeFlags: Pick<ClassicTypescript['NodeFlags'], 'BlockScoped' | 'Const'>;
+  SymbolFlags: Pick<ClassicTypescript['SymbolFlags'], 'Alias' | 'Value'>;
+  SyntaxKind: Omit<ClassicTypescript['SyntaxKind'], AbsentSyntaxKind>;
 };
 
 // The scanner members TypeScript 7.1 also has.
-type TypescriptScanner = Omit<
-  ts.Scanner,
+type ClassicTypescriptScanner = Omit<
+  ReturnType<ClassicTypescript['createScanner']>,
   | 'getStartPos'
   | 'getTextPos'
   | 'getTokenPos'
@@ -174,6 +205,181 @@ type TypescriptScanner = Omit<
   | 'setScriptTarget'
   | 'setTextPos'
 >;
+
+// The object the adapter builds over the 7.1 API, typed with 7.1's nodes. It
+// has the 7.1 guards that answer as TypeScript 6's do, and TypeScript 6's
+// parameter lists where the two APIs differ.
+type ApiTypescriptAst = Omit<
+  typeof apiGuards,
+  (typeof divergentNodeGuards)[number]
+> & {
+  isFunctionLike(
+    node: apiAst.Node | undefined
+  ): node is apiAst.SignatureDeclaration;
+  isMethodSignature: typeof apiGuards.isMethodSignatureDeclaration;
+  isParameter: typeof apiGuards.isParameterDeclaration;
+  isPropertySignature: typeof apiGuards.isPropertySignatureDeclaration;
+  isStringLiteralLike: typeof apiGuards.isStringLiteralLikeNode;
+  isTypeAssertionExpression: typeof apiGuards.isTypeAssertion;
+  canHaveModifiers(node: apiAst.Node): node is ApiNodeWithModifiers;
+  createScanner(
+    languageVersion: apiAst.ScriptTarget,
+    skipTrivia: boolean,
+    languageVariant?: apiAst.LanguageVariant,
+    textInitial?: string,
+    onError?: undefined,
+    start?: number,
+    length?: number
+  ): ReturnType<typeof apiAst.createScanner>;
+  createSourceFile(
+    fileName: string,
+    sourceText: string,
+    languageVersion: apiAst.ScriptTarget,
+    setParentNodes?: boolean,
+    scriptKind?: apiAst.ScriptKind
+  ): apiAst.SourceFile;
+  forEachChild<T>(
+    node: apiAst.Node,
+    cbNode: (node: apiAst.Node) => T | undefined,
+    cbNodes?: (nodes: apiAst.NodeArray<apiAst.Node>) => T | undefined
+  ): T | undefined;
+  getModifiers(
+    node: ApiNodeWithModifiers
+  ): readonly apiAst.Modifier[] | undefined;
+  getJSDocTags: typeof apiAst.getJSDocTags;
+  getLeadingCommentRanges: typeof apiAst.getLeadingCommentRanges;
+  getTrailingCommentRanges: typeof apiAst.getTrailingCommentRanges;
+  factory: ApiTypescriptFactory;
+  LanguageVariant: typeof apiAst.LanguageVariant;
+  NodeFlags: Pick<typeof apiAst.NodeFlags, 'BlockScoped' | 'Const'>;
+  ScriptKind: typeof apiAst.ScriptKind;
+  ScriptTarget: typeof apiAst.ScriptTarget;
+  SymbolFlags: Pick<typeof ApiSymbolFlags, 'Alias' | 'Value'>;
+  SyntaxKind: typeof apiAst.SyntaxKind & {
+    readonly EndOfFileToken: apiAst.SyntaxKind.EndOfFile;
+  };
+};
+
+// 7.1 has no `HasModifiers` type.
+type ApiNodeWithModifiers = apiAst.Node & {
+  readonly modifiers?: apiAst.NodeArray<apiAst.ModifierLike>;
+};
+
+// The builders whose 7.1 signatures the adapter keeps.
+type ApiPassThroughFactory = Pick<
+  typeof apiFactory,
+  | 'createArrowFunction'
+  | 'createAwaitExpression'
+  | 'createExpressionStatement'
+  | 'createIdentifier'
+  | 'createImportClause'
+  | 'createImportDeclaration'
+  | 'createImportSpecifier'
+  | 'createMetaProperty'
+  | 'createNamedImports'
+  | 'createObjectBindingPattern'
+  | 'createParenthesizedExpression'
+  | 'createPrefixUnaryExpression'
+  | 'createSpreadAssignment'
+  | 'createSpreadElement'
+  | 'createToken'
+  | 'createVariableStatement'
+  | 'updateArrayLiteralExpression'
+  | 'updateImportDeclaration'
+  | 'updateNamedImports'
+  | 'updateNewExpression'
+  | 'updateObjectLiteralExpression'
+>;
+
+// The builders the adapter wraps to take TypeScript 6's parameter lists.
+interface ApiTypescriptFactory extends ApiPassThroughFactory {
+  createArrayLiteralExpression(
+    elements?: readonly apiAst.Expression[],
+    multiLine?: boolean
+  ): apiAst.ArrayLiteralExpression;
+  createBinaryExpression(
+    left: apiAst.Expression,
+    operator: apiAst.BinaryOperator | apiAst.BinaryOperatorToken,
+    right: apiAst.Expression
+  ): apiAst.BinaryExpression;
+  createBindingElement(
+    dotDotDotToken: apiAst.DotDotDotToken | undefined,
+    propertyName: string | apiAst.PropertyName | undefined,
+    name: string | apiAst.BindingName,
+    initializer?: apiAst.Expression
+  ): apiAst.BindingElement;
+  createCallExpression(
+    expression: apiAst.Expression,
+    typeArguments: readonly apiAst.TypeNode[] | undefined,
+    argumentsArray: readonly apiAst.Expression[] | undefined
+  ): apiAst.CallExpression;
+  createElementAccessChain(
+    expression: apiAst.Expression,
+    questionDotToken: apiAst.QuestionDotToken | undefined,
+    index: number | apiAst.Expression
+  ): apiAst.ElementAccessExpression;
+  createElementAccessExpression(
+    expression: apiAst.Expression,
+    index: number | apiAst.Expression
+  ): apiAst.ElementAccessExpression;
+  createExportAssignment(
+    modifiers: readonly apiAst.ModifierLike[] | undefined,
+    isExportEquals: boolean | undefined,
+    expression: apiAst.Expression
+  ): apiAst.ExportAssignment;
+  createFalse(): apiAst.KeywordExpression<apiAst.SyntaxKind.FalseKeyword>;
+  createNodeArray<T extends apiAst.Node>(
+    elements?: readonly T[]
+  ): apiAst.NodeArray<T>;
+  createNull(): apiAst.KeywordExpression<apiAst.SyntaxKind.NullKeyword>;
+  createNumericLiteral(value: string | number): apiAst.NumericLiteral;
+  createObjectLiteralExpression(
+    properties?: readonly apiAst.ObjectLiteralElementLike[],
+    multiLine?: boolean
+  ): apiAst.ObjectLiteralExpression;
+  createParameterDeclaration(
+    modifiers: readonly apiAst.ModifierLike[] | undefined,
+    dotDotDotToken: apiAst.DotDotDotToken | undefined,
+    name: string | apiAst.BindingName,
+    questionToken?: apiAst.QuestionToken,
+    type?: apiAst.TypeNode,
+    initializer?: apiAst.Expression
+  ): apiAst.ParameterDeclaration;
+  createPropertyAccessChain(
+    expression: apiAst.Expression,
+    questionDotToken: apiAst.QuestionDotToken | undefined,
+    name: string | apiAst.MemberName
+  ): apiAst.PropertyAccessExpression;
+  createPropertyAccessExpression(
+    expression: apiAst.Expression,
+    name: string | apiAst.MemberName
+  ): apiAst.PropertyAccessExpression;
+  createPropertyAssignment(
+    name: string | apiAst.PropertyName,
+    initializer: apiAst.Expression
+  ): apiAst.PropertyAssignment;
+  createStringLiteral(
+    text: string,
+    isSingleQuote?: boolean
+  ): apiAst.StringLiteral;
+  createTrue(): apiAst.KeywordExpression<apiAst.SyntaxKind.TrueKeyword>;
+  createVariableDeclaration(
+    name: string | apiAst.BindingName,
+    exclamationToken?: apiAst.ExclamationToken,
+    type?: apiAst.TypeNode,
+    initializer?: apiAst.Expression
+  ): apiAst.VariableDeclaration;
+  createVariableDeclarationList(
+    declarations: readonly apiAst.VariableDeclaration[],
+    flags?: apiAst.NodeFlags
+  ): apiAst.VariableDeclarationList;
+  updateCallExpression(
+    node: apiAst.CallExpression,
+    expression: apiAst.Expression,
+    typeArguments: readonly apiAst.TypeNode[] | undefined,
+    argumentsArray: readonly apiAst.Expression[]
+  ): apiAst.CallExpression;
+}
 
 const astByPackageJsonPath = new Map<string, TypescriptAst>();
 
@@ -204,7 +410,7 @@ export function getTypescriptAst(): TypescriptAst {
  * syntax error. The parser recovers from syntax errors, so the tree of such a
  * file is a guess.
  */
-export function hasParseErrors(sourceFile: ts.SourceFile): boolean {
+export function hasParseErrors(sourceFile: SourceFile): boolean {
   const backend = getTypescriptBackend();
   switch (backend.kind) {
     case 'classic':
@@ -238,7 +444,7 @@ function getTypescriptPrinter(): TypescriptPrinter {
  * that holds parsed code, which TypeScript 7.1 reprints without its comments:
  * use {@link printNodeUpdate} for an edit of parsed code.
  */
-export function printNode(node: ts.Node): string {
+export function printNode(node: Node): string {
   assertBuiltNode(node);
   return getTypescriptPrinter().printBuiltNode(node);
 }
@@ -255,7 +461,7 @@ export type PrintListFormat =
  */
 export function printList(
   format: PrintListFormat,
-  nodes: readonly ts.Node[]
+  nodes: readonly Node[]
 ): string {
   const printer = getTypescriptPrinter();
   switch (format) {
@@ -299,7 +505,7 @@ function isEmptySourceFile(node: ts.Node): boolean {
  * comments and layout. Supports the edits Nx's generators and migrations make
  * and throws `Unsupported node update: ...` for every other.
  */
-export function printNodeUpdate(original: ts.Node, updated: ts.Node): string {
+export function printNodeUpdate(original: Node, updated: Node): string {
   return getTypescriptPrinter().printNodeUpdate(original, updated);
 }
 
@@ -309,9 +515,9 @@ export function printNodeUpdate(original: ts.Node, updated: ts.Node): string {
  * on its own line above `node`, which has to be an element of a built
  * multi-line object or array literal.
  */
-export function addSyntheticLeadingComment<T extends ts.Node>(
+export function addSyntheticLeadingComment<T extends Node>(
   node: T,
-  kind: ts.SyntaxKind,
+  kind: SyntaxKind,
   text: string,
   hasTrailingNewLine?: boolean
 ): T {
@@ -388,24 +594,19 @@ const singleFileCompilerOptions = {
 
 export interface SourceFileSymbol {
   readonly name: string;
-  readonly declarations?: readonly ts.Node[];
-  readonly valueDeclaration?: ts.Node;
+  readonly declarations?: readonly Node[];
+  readonly valueDeclaration?: Node;
 }
 
 export interface SourceFileChecker {
-  getSymbolAtLocation(node: ts.Node): SourceFileSymbol | undefined;
-  getShorthandAssignmentValueSymbol(
-    node: ts.Node
-  ): SourceFileSymbol | undefined;
+  getSymbolAtLocation(node: Node): SourceFileSymbol | undefined;
+  getShorthandAssignmentValueSymbol(node: Node): SourceFileSymbol | undefined;
   /** `meaning` takes {@link TypescriptAst}'s `SymbolFlags`. */
-  getSymbolsInScope(
-    location: ts.Node,
-    meaning: ts.SymbolFlags
-  ): SourceFileSymbol[];
+  getSymbolsInScope(location: Node, meaning: SymbolFlags): SourceFileSymbol[];
 }
 
 type ReadSourceFile<T> = (
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   checker: SourceFileChecker
 ) => T;
 

@@ -9,16 +9,21 @@ import {
   type ApiTypescriptBackend,
   type TypescriptBackend,
 } from './typescript-backend';
+import type { TypescriptAst } from './typescript-ast';
+import type { Node, SourceFile, SyntaxKind } from './typescript-types';
 
 /** @ts-ignore resolves only when `typescript` is >= 7.1 */
 type TypescriptAstVisitorModule = typeof import('typescript/ast/visitor');
 
 /** What the printer needs from the adapter in `typescript-ast.ts`. */
 export interface TypescriptPrinterHost {
-  ast: Pick<typeof ts, 'createSourceFile' | 'forEachChild' | 'ScriptTarget'> & {
+  ast: Pick<
+    TypescriptAst,
+    'createSourceFile' | 'forEachChild' | 'ScriptTarget'
+  > & {
     SyntaxKind: Record<string, number | string>;
   };
-  hasParseErrors(sourceFile: ts.SourceFile): boolean;
+  hasParseErrors(sourceFile: SourceFile): boolean;
 }
 
 export interface TypescriptPrinter {
@@ -28,17 +33,17 @@ export interface TypescriptPrinter {
    * file, never reprinted. Throws for an edit it does not support, and when
    * the file with the result spliced in no longer parses.
    */
-  printNodeUpdate(original: ts.Node, updated: ts.Node): string;
+  printNodeUpdate(original: Node, updated: Node): string;
   /** Prints a node that holds no parsed code, with its leading comments. */
-  printBuiltNode(node: ts.Node): string;
+  printBuiltNode(node: Node): string;
   /**
    * Stands in for `ts.addSyntheticLeadingComment`, which TypeScript 7.1 lacks.
    * Only a `//` comment on an element of a built multi-line object or array
    * literal can be printed.
    */
-  addSyntheticLeadingComment<T extends ts.Node>(
+  addSyntheticLeadingComment<T extends Node>(
     node: T,
-    kind: ts.SyntaxKind,
+    kind: SyntaxKind,
     text: string,
     hasTrailingNewLine?: boolean
   ): T;
@@ -161,7 +166,7 @@ const updateOrigins = new WeakMap<ts.Node, ts.Node>();
  * TypeScript 6 keeps that link on the node. TypeScript 7.1 keeps none, so its
  * factory adapter has to call this.
  */
-export function recordUpdateOrigin(updated: ts.Node, original: ts.Node): void {
+export function recordUpdateOrigin(updated: Node, original: Node): void {
   if (updated !== original) updateOrigins.set(updated, original);
 }
 
