@@ -56,6 +56,7 @@ import type { NpmConfigEnv } from './registry-config';
 import { redactUrlCredentials } from './redact-url-credentials';
 import { quoteShellArg } from './shell-quoting';
 import { workspaceRoot } from './workspace-root';
+import { hostValueFor } from './host-value';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -507,6 +508,9 @@ export function getPackageManagerCommand(
  * By default, the package manager is derived based on the lock file,
  * but it can also be passed in explicitly.
  */
+/** Set by the host for a traced plugin worker: reading the version starts a process. */
+export const PACKAGE_MANAGER_ENV = 'NX_PLUGIN_WORKER_PACKAGE_MANAGER';
+
 export function getPackageManagerVersion(
   packageManager: PackageManager = detectPackageManager(),
   cwd = process.cwd()
@@ -520,6 +524,15 @@ export function getPackageManagerVersion(
       packageManager,
       packageManagerEntry
     );
+  }
+  if (!version) {
+    const fromHost = hostValueFor<{ name: string; version: string }>(
+      PACKAGE_MANAGER_ENV,
+      cwd
+    );
+    if (fromHost?.name === packageManager) {
+      version = fromHost.version;
+    }
   }
   if (!version) {
     try {
