@@ -3,8 +3,7 @@ import {
   printNodeUpdate,
   processTargetOutputs,
   toProjectRelativePath,
-  ast,
-  query,
+  tsquery,
   type TypescriptAst,
 } from '@nx/devkit/internal';
 import {
@@ -251,7 +250,7 @@ function updateWebpackConfig(
 
   const updateSources = () => {
     webpackConfigText = tree.read(webpackConfigPath, 'utf-8');
-    sourceFile = ast(webpackConfigText);
+    sourceFile = tsquery.ast(webpackConfigText);
   };
   updateSources();
 
@@ -291,7 +290,7 @@ function setOptionsInWebpackConfig(
 
   const configValuesSelector =
     'VariableDeclaration:has(Identifier[name=configValues]) ObjectLiteralExpression';
-  const configValuesObject = query<ObjectLiteralExpression>(
+  const configValuesObject = tsquery.query<ObjectLiteralExpression>(
     sourceFile,
     configValuesSelector
   )[0];
@@ -346,10 +345,10 @@ function setOptionsInWebpackConfig(
 
   tree.write(webpackConfigPath, text);
 
-  sourceFile = ast(text);
+  sourceFile = tsquery.ast(text);
   const buildOptionsSelector =
     'VariableStatement:has(VariableDeclaration:has(Identifier[name=buildOptions]))';
-  const buildOptionsStatement = query<VariableStatement>(
+  const buildOptionsStatement = tsquery.query<VariableStatement>(
     sourceFile,
     buildOptionsSelector
   )[0];
@@ -373,7 +372,7 @@ function setDevServerOptionsInWebpackConfig(
   ts ??= ensureTypescript();
   const webpackConfigDevServerSelector =
     'ObjectLiteralExpression > PropertyAssignment:has(Identifier[name=devServer])';
-  const webpackConfigDevServer = query<PropertyAssignment>(
+  const webpackConfigDevServer = tsquery.query<PropertyAssignment>(
     sourceFile,
     webpackConfigDevServerSelector
   )[0];
@@ -399,7 +398,7 @@ function setDevServerOptionsInWebpackConfig(
 
   const webpackConfigSelector =
     'ObjectLiteralExpression:has(PropertyAssignment:has(Identifier[name=plugins]))';
-  const webpackConfig = query<ObjectLiteralExpression>(
+  const webpackConfig = tsquery.query<ObjectLiteralExpression>(
     sourceFile,
     webpackConfigSelector
   )[0];

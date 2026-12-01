@@ -1,8 +1,7 @@
 import {
   ensureTypescript,
   forEachExecutorOptions,
-  ast,
-  query,
+  tsquery,
   type TypescriptAst,
 } from '@nx/devkit/internal';
 import {
@@ -33,11 +32,11 @@ export default async function addSvgrToNextConfig(tree: Tree) {
       const content = tree.read(nextConfigPath, 'utf-8');
 
       if (!content.includes('withNx')) return;
-      const sourceFile = ast(content);
+      const sourceFile = tsquery.ast(content);
 
       let svgrValue: boolean | Record<string, unknown> | undefined;
 
-      const nextConfigDeclarations = query(
+      const nextConfigDeclarations = tsquery.query(
         sourceFile,
         'VariableDeclaration:has(Identifier[name=nextConfig]) > ObjectLiteralExpression'
       );
@@ -102,10 +101,10 @@ export default async function addSvgrToNextConfig(tree: Tree) {
   // Update next.config.js files to add SVGR webpack configuration
   for (const [nextConfigPath, config] of projects.entries()) {
     let content = tree.read(nextConfigPath, 'utf-8');
-    const sourceFile = ast(content);
+    const sourceFile = tsquery.ast(content);
     const changes: StringChange[] = [];
 
-    const nextConfigDeclarations = query(
+    const nextConfigDeclarations = tsquery.query(
       sourceFile,
       'VariableDeclaration:has(Identifier[name=nextConfig]) > ObjectLiteralExpression'
     );
@@ -239,7 +238,7 @@ export default async function addSvgrToNextConfig(tree: Tree) {
   return config;
 };`;
 
-      const pluginsArrayDeclarations = query(
+      const pluginsArrayDeclarations = tsquery.query(
         sourceFile,
         'VariableDeclaration:has(Identifier[name=plugins]) ArrayLiteralExpression'
       );
@@ -256,7 +255,7 @@ export default async function addSvgrToNextConfig(tree: Tree) {
         });
       }
 
-      const composePluginsCalls = query(
+      const composePluginsCalls = tsquery.query(
         sourceFile,
         'CallExpression[expression.name=composePlugins]'
       );

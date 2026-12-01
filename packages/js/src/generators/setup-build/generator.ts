@@ -2,7 +2,7 @@ import {
   addBuildTargetDefaults,
   readTargetDefaultsForTarget,
   mergeTargetConfigurations,
-  ModuleKind,
+  tsEnums,
   type PackageJson,
 } from '@nx/devkit/internal';
 import {
@@ -258,8 +258,8 @@ function updatePackageJsonForTsc(
     }
   }
 
-  const module = Object.keys(ModuleKind).find(
-    (m) => ModuleKind[m] === tsconfig.options.module
+  const module = Object.keys(tsEnums.ModuleKind).find(
+    (m) => tsEnums.ModuleKind[m] === tsconfig.options.module
   );
   const format: SupportedFormat[] = module.toLowerCase().startsWith('es')
     ? ['esm']

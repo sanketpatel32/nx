@@ -3,8 +3,7 @@ import {
   printNodeUpdate,
   processTargetOutputs,
   toProjectRelativePath,
-  ast,
-  query,
+  tsquery,
   type TypescriptAst,
 } from '@nx/devkit/internal';
 import {
@@ -213,7 +212,7 @@ function updateRspackConfig(
 
   const updateSources = () => {
     rspackConfigText = tree.read(rspackConfigPath, 'utf-8');
-    sourceFile = ast(rspackConfigText);
+    sourceFile = tsquery.ast(rspackConfigText);
   };
   updateSources();
 
@@ -253,7 +252,7 @@ function setOptionsInRspackConfig(
 
   const configValuesSelector =
     'VariableDeclaration:has(Identifier[name=configValues]) ObjectLiteralExpression';
-  const configValuesObject = query<ObjectLiteralExpression>(
+  const configValuesObject = tsquery.query<ObjectLiteralExpression>(
     sourceFile,
     configValuesSelector
   )[0];
@@ -308,10 +307,10 @@ function setOptionsInRspackConfig(
 
   tree.write(rspackConfigPath, text);
 
-  sourceFile = ast(text);
+  sourceFile = tsquery.ast(text);
   const buildOptionsSelector =
     'VariableStatement:has(VariableDeclaration:has(Identifier[name=buildOptions]))';
-  const buildOptionsStatement = query<VariableStatement>(
+  const buildOptionsStatement = tsquery.query<VariableStatement>(
     sourceFile,
     buildOptionsSelector
   )[0];
@@ -335,7 +334,7 @@ function setDevServerOptionsInRspackConfig(
   ts ??= ensureTypescript();
   const rspackConfigDevServerSelector =
     'ObjectLiteralExpression > PropertyAssignment:has(Identifier[name=devServer])';
-  const rspackConfigDevServer = query<PropertyAssignment>(
+  const rspackConfigDevServer = tsquery.query<PropertyAssignment>(
     sourceFile,
     rspackConfigDevServerSelector
   )[0];
@@ -361,7 +360,7 @@ function setDevServerOptionsInRspackConfig(
 
   const rspackConfigSelector =
     'ObjectLiteralExpression:has(PropertyAssignment:has(Identifier[name=plugins]))';
-  const rspackConfig = query<ObjectLiteralExpression>(
+  const rspackConfig = tsquery.query<ObjectLiteralExpression>(
     sourceFile,
     rspackConfigSelector
   )[0];

@@ -4,8 +4,7 @@ import {
   printNodeUpdate,
   processTargetOutputs,
   toProjectRelativePath,
-  ast,
-  query,
+  tsquery,
   type TypescriptAst,
 } from '@nx/devkit/internal';
 import type {
@@ -190,7 +189,7 @@ function updateWebpackConfig(
 
   const updateSources = () => {
     webpackConfigText = tree.read(webpackConfig, 'utf-8');
-    sourceFile = ast(webpackConfigText);
+    sourceFile = tsquery.ast(webpackConfigText);
   };
   updateSources();
 
@@ -237,13 +236,13 @@ function setOptionsInWebpackConfig(
 
   const optionsSelector =
     'VariableStatement:has(VariableDeclaration:has(Identifier[name=options]))';
-  let optionsVariable = query<VariableStatement>(
+  let optionsVariable = tsquery.query<VariableStatement>(
     sourceFile,
     optionsSelector
   )[0];
 
   if (!optionsVariable) {
-    const plugin = query<NewExpression>(
+    const plugin = tsquery.query<NewExpression>(
       sourceFile,
       'NewExpression:has(Identifier[name=NxAppWebpackPlugin])'
     )[0];
@@ -254,12 +253,15 @@ function setOptionsInWebpackConfig(
       );
     }
     text = `const options = ${argument?.getText(sourceFile) ?? '{}'};\n${text}`;
-    sourceFile = ast(text);
-    optionsVariable = query<VariableStatement>(sourceFile, optionsSelector)[0];
+    sourceFile = tsquery.ast(text);
+    optionsVariable = tsquery.query<VariableStatement>(
+      sourceFile,
+      optionsSelector
+    )[0];
   }
 
   let defaultOptionsObject: ObjectLiteralExpression;
-  const optionsObject = query<ObjectLiteralExpression>(
+  const optionsObject = tsquery.query<ObjectLiteralExpression>(
     optionsVariable,
     'ObjectLiteralExpression'
   )[0];
@@ -377,7 +379,7 @@ function setOptionsInNxWebpackPlugin(
   ts ??= ensureTypescript();
   const nxAppWebpackPluginSelector =
     'PropertyAssignment:has(Identifier[name=plugins]) NewExpression:has(Identifier[name=NxAppWebpackPlugin])';
-  const nxAppWebpackPlugin = query<NewExpression>(
+  const nxAppWebpackPlugin = tsquery.query<NewExpression>(
     sourceFile,
     nxAppWebpackPluginSelector
   )[0];
@@ -407,7 +409,7 @@ function setOptionsInLegacyNxPlugin(
   ts ??= ensureTypescript();
   const legacyNxPluginSelector =
     'AwaitExpression CallExpression:has(Identifier[name=useLegacyNxPlugin])';
-  const legacyNxPlugin = query<CallExpression>(
+  const legacyNxPlugin = tsquery.query<CallExpression>(
     sourceFile,
     legacyNxPluginSelector
   )[0];
